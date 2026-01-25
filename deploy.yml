@@ -1,0 +1,38 @@
+- name: Deploy Spring Boot to ASG
+  hosts: all
+  become: yes
+  vars:
+    local_jar_path: "{{ lookup('fileglob', 'target/*.jar') }}"
+
+  tasks:
+    - name: Ensure deployment directory exists
+      file:
+        path: /opt/myapp
+        state: directory
+        owner: deploy
+        group: deploy
+        mode: '0755'
+
+    - name: Copy JAR file to all EC2 instances
+      copy:
+        src: "{{ local_jar_path }}"
+        dest: /opt/myapp/app.jar
+        owner: deploy
+        group: deploy
+        mode: '0755'
+
+    - name: Restart Spring Boot Service
+      systemd:
+        name: myapp
+        state: restarted
+        daemon_reload: yes
+        enabled: yes
+
+    - name: Wait for application to start (Health Check)
+      uri:
+        url: "http://localhost:8080/instructor" 
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 5
+      delay: 10
